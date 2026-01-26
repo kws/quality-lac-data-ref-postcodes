@@ -4,7 +4,12 @@ import click
 from rich.console import Console
 from rich.table import Table
 from qlacref_postcodes import Postcodes
-from qlacref_postcodes._generate import write_postcode_files, read_postcode_file
+from qlacref_postcodes._generate import (
+    read_local_authority_file,
+    write_la_files,
+    write_postcode_files,
+    read_postcode_file,
+)
 
 ROOT_DIR = Path(__file__).parent
 
@@ -28,6 +33,27 @@ def generate(input_file: str, output_dir: str):
     output_dir = Path(output_dir)
     df = read_postcode_file(input_file)
     write_postcode_files(df, output_dir)
+
+
+@cli.command()
+@click.argument("input_file", type=click.Path(exists=True))
+@click.argument(
+    "output_dir",
+    type=click.Path(
+        exists=True, writable=True, file_okay=False, dir_okay=True, resolve_path=True
+    ),
+    default=ROOT_DIR,
+)
+def generate_la(input_file: str, output_dir: str):
+    input_file = Path(input_file)
+    output_dir = Path(output_dir)
+    df = read_local_authority_file(input_file)
+
+    # Reading all postcodes from the data directory
+    postcodes = Postcodes(data_dir=output_dir)
+    postcodes.load_all()
+    df_postcodes = postcodes.dataframe
+    write_la_files(df_postcodes, df, output_dir)
 
 
 @cli.command()
@@ -63,13 +89,10 @@ def to_parquet(input_file: str, output_file: str | None = None):
 )
 def search(partial_postcode: str, data_dir: str | None = None):
     console = Console()
-    partial_postcode = partial_postcode.strip().upper().replace(" ", "")
 
     pc = Postcodes(data_dir=data_dir)
-    pc.load_postcodes(partial_postcode[0])
-    df = pc.dataframe
+    result = pc.search(partial_postcode)
 
-    result = df[df.pcd_abbr.str.startswith(partial_postcode)]
     if result.empty:
         console.print(f"No postcodes found for [yellow]{partial_postcode}[/yellow]")
         return
@@ -95,6 +118,21 @@ def search(partial_postcode: str, data_dir: str | None = None):
 
     console.print(table)
     console.print(f"Found [green]{result.shape[0]:,}[/green] postcodes")
+
+
+@cli.command()
+@click.argument("search_term", type=str)
+@click.option(
+    "--data-dir",
+    type=click.Path(
+        exists=True, writable=True, file_okay=False, dir_okay=True, resolve_path=True
+    ),
+)
+def search_la(search_term: str, data_dir: str | None = None):
+    console = Console()
+    pc = Postcodes(data_dir=data_dir)
+    result = pc.search_local_authorities(search_term)
+    console.print(result)
 
 
 if __name__ == "__main__":

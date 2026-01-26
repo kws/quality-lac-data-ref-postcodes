@@ -157,6 +157,42 @@ result
     expect(hasSample).toBe(true);
   });
 
+  it("can calculate distance between postcodes", () => {
+    const code = `
+from qlacref_postcodes import Postcodes
+
+pc = Postcodes()
+dist = pc.distance_between("SW1A 2AA", "M1 6EU")
+dist
+    `;
+    const distance = runPythonCode(pyodide, code);
+    expect(distance).toBeGreaterThan(260000).toBeLessThan(270000);
+  });
+
+  it("can search local authorities", () => {
+    const code = `
+from qlacref_postcodes import Postcodes
+
+pc = Postcodes()
+result = pc.search_local_authorities("Lambeth")
+result.iloc[0]
+    `;
+    const result = runPythonCode(pyodide, code);
+    expect(result).toContain("E09000022");
+  });
+
+  it("can get postcodes by local authority", () => {
+    const code = `
+from qlacref_postcodes import Postcodes
+
+pc = Postcodes()
+result = pc.postcodes_by_local_authority("E09000022")
+result.shape[0]
+    `;
+    const result = runPythonCode(pyodide, code);
+    expect(result).toBeGreaterThan(10000);
+  });
+
   it("verifies all required dependencies are available", () => {
     // Check that required packages can be imported
     const hasPandas = runPythonCode(pyodide, "import pandas; True");

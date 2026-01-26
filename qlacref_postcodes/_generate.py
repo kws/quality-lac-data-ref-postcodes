@@ -1,5 +1,4 @@
 import re
-import sys
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -7,6 +6,9 @@ import brotli
 import msgpack
 
 import pandas as pd
+
+POSTCODE_NAMING_PATTERN = re.compile(r".*NSPD_.*\.csv")
+LOCAL_AUTHORITY_NAMING_PATTERN = re.compile(r".*Local Authority District.*\.csv")
 
 column_mappings = {
     "pcd7": "pcd",
@@ -21,12 +23,10 @@ def find_postcode_files(data_dir: Path):
 
 
 def read_postcode_file(input_file: Path | str):
-    ptn = re.compile(".*NSPD_.*_UK.csv")
-
     with ZipFile(input_file, "r") as zipObject:
         listOfFileNames = zipObject.namelist()
         for fileName in listOfFileNames:
-            if ptn.match(fileName):
+            if POSTCODE_NAMING_PATTERN.match(fileName):
                 with zipObject.open(fileName) as file:
                     print("Parsing", fileName)
                     df = pd.read_csv(
@@ -35,8 +35,7 @@ def read_postcode_file(input_file: Path | str):
                     df = df.rename(columns=column_mappings)
                     return df
 
-    print("No postcode file found in Zip", flush=True)
-    sys.exit(20)
+    raise ValueError(f"No postcode file found in Zip {input_file}")
 
 
 def write_postcode_files(df: pd.DataFrame, output_dir: Path):
@@ -68,3 +67,54 @@ def write_postcode_files(df: pd.DataFrame, output_dir: Path):
 
     print()
     print(f"Total size: {total_size / 1024 / 1024:5.2f} MB 👍", flush=True)
+    return total_size
+
+
+def read_local_authority_file(input_file: Path | str):
+    with ZipFile(input_file, "r") as zipObject:
+        listOfFileNames = zipObject.namelist()
+        for fileName in listOfFileNames:
+            if LOCAL_AUTHORITY_NAMING_PATTERN.match(fileName):
+                with zipObject.open(fileName) as file:
+                    print("Parsing", fileName)
+                    df = pd.read_csv(
+                        file,
+                        usecols=["LAD25CD", "LAD25NM", "LAD25NMW"],
+                        low_memory=False,
+                    )
+                    return df
+
+    raise ValueError(f"No local authority file found in Zip {input_file}")
+
+
+def write_la_files(
+    df_postcodes: pd.DataFrame, df_local_authorities: pd.DataFrame, output_dir: Path
+):
+    df_la_pc = df_postcodes.copy()
+    df_la_pc["starting_letters"] = df_la_pc["pcd"].str[0]
+    df_la_pc = (
+        df_la_pc[["starting_letters", "laua"]].drop_duplicates().dropna(subset=["laua"])
+    )
+    df_la_pc = df_la_pc.groupby("laua").agg(set).reset_index()
+    df_la_pc["starting_letters"] = df_la_pc["starting_letters"].apply(
+        lambda s: "".join(sorted(s))
+    )
+    df_la_pc.rename(columns={"laua": "LAD25CD"}, inplace=True)
+    df_la_pc = df_local_authorities.merge(df_la_pc, on="LAD25CD", how="left")
+
+    filename = output_dir / "local_authorities.msgpack.br"
+    # Convert dataframe to dict format for msgpack
+    data = {
+        "columns": list(df_la_pc.columns),
+        "data": df_la_pc.to_dict(orient="list"),
+    }
+    # Serialize with msgpack and compress with brotli
+    packed = msgpack.packb(data, use_bin_type=True)
+    compressed = brotli.compress(packed)
+    with open(filename, "wb") as f:
+        f.write(compressed)
+    size = filename.stat().st_size
+    print(
+        f"Wrote postcode to local authority mapping to {filename} ({size / 1024:5.2f} KB) \u2705",
+        flush=True,
+    )
