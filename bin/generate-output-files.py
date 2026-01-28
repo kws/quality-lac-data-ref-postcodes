@@ -14,8 +14,12 @@ logger = logging.getLogger(__name__)
 
 root_dir = Path(__file__).parent.parent
 
-columns = ['pcd', 'oseast1m', 'osnrth1m', 'laua']
-
+column_mappings = {
+    "pcd7": "pcd",
+    "east1m": "oseast1m",
+    "north1m": "osnrth1m",
+    "lad25cd": "laua",
+}
 
 def main(input_file=None):
     if input_file is None:
@@ -25,7 +29,7 @@ def main(input_file=None):
             sys.exit(10)
         input_file = file_list[0]
 
-    ptn = re.compile(".*NSPL_.*_UK.csv")
+    ptn = re.compile(".*NSPD.*_UK.csv")
     df = None
     with ZipFile(input_file, 'r') as zipObject:
         listOfFileNames = zipObject.namelist()
@@ -33,7 +37,8 @@ def main(input_file=None):
             if ptn.match(fileName):
                 with zipObject.open(fileName) as file:
                     print("Parsing", fileName)
-                    df = pd.read_csv(file, usecols=columns, low_memory=False)
+                    df = pd.read_csv(file, usecols=column_mappings.keys(), low_memory=False)
+                    df = df.rename(columns=column_mappings)
 
     if df is None:
         print("No postcode file found in Zip")

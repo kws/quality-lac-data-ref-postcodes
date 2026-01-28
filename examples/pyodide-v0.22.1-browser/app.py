@@ -16,7 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 DIST_DIR = PROJECT_ROOT / "dist"
 
 # Expected wheel filename based on pyproject.toml
-WHEEL_FILENAME = "quality_lac_data_ref_postcodes-2021.8.1-py3-none-any.whl"
+WHEEL_FILENAME = "quality_lac_data_ref_postcodes-2025.11.1.dev0-py3-none-any.whl"
 WHEEL_PATH = DIST_DIR / WHEEL_FILENAME
 
 @app.route('/')
